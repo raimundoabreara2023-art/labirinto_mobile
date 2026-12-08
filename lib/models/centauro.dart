@@ -21,8 +21,8 @@ class Centauro extends Entidade {
     required super.coluna,
   });
 
-    /// Tempo que o sprite leva para deslizar de uma célula à outra. Fica um
-  /// pouco abaixo do intervalo do timer (700 ms), para ele chegar e respirar.
+  /// Tempo que o sprite leva para deslizar de uma célula à outra. Fica um
+  /// pouco abaixo do intervalo do timer (700 ms), para ele chegar e firmar o passo.
   static const Duration duracaoPasso = Duration(milliseconds: 650);
 
   /// Posição da célula anterior e hora do último passo, usadas só no visual.
@@ -38,13 +38,21 @@ class Centauro extends Entidade {
     super.moverPara(novaLinha, novaColuna);
   }
 
-  /// Posição para desenhar: desliza da célula anterior até a atual, com
-  /// suavização no começo e no fim. A posição lógica (linha/coluna) continua
-  /// sendo a da célula de destino.
+  /// Curva de suavização com saída mais firme e chegada assentada no chão,
+  /// evitando a sensação de "escorregão" uniforme ou quique artificial.
+  double _suavizarPasso(double x) {
+    final c = x.clamp(0.0, 1.0).toDouble();
+    final easeInOut = c * c * (3 - 2 * c);
+    final impulso = sin(c * pi) * 0.035;
+    return (easeInOut + impulso).clamp(0.0, 1.0).toDouble();
+  }
+
+  /// Posição para desenhar: desliza da célula anterior até a atual com peso de passada.
+  /// A posição lógica (linha/coluna) continua sendo a da célula de destino.
   ({double linha, double coluna}) posicaoVisual(DateTime agora) {
     final decorrido = agora.difference(ultimoPasso).inMilliseconds;
-    var t = (decorrido / duracaoPasso.inMilliseconds).clamp(0.0, 1.0).toDouble();
-    t = t * t * (3 - 2 * t);
+    final bruto = decorrido / duracaoPasso.inMilliseconds;
+    final t = _suavizarPasso(bruto);
     return (
       linha: linhaAnterior + (linha - linhaAnterior) * t,
       coluna: colunaAnterior + (coluna - colunaAnterior) * t,
@@ -52,16 +60,15 @@ class Centauro extends Entidade {
   }
 
   /// Informa se o personagem ainda está percorrendo o último passo.
-bool estaSeMovendo(DateTime agora) {
-  if (ultimoPasso.millisecondsSinceEpoch == 0) {
-    return false;
+  bool estaSeMovendo(DateTime agora) {
+    if (ultimoPasso.millisecondsSinceEpoch == 0) {
+      return false;
+    }
+
+    final decorrido = agora.difference(ultimoPasso);
+
+    return decorrido >= Duration.zero && decorrido < duracaoPasso;
   }
-
-  final decorrido = agora.difference(ultimoPasso);
-
-  return decorrido >= Duration.zero &&
-      decorrido < duracaoPasso;
-}
 
   /// Calcula e executa um passo.
   ///

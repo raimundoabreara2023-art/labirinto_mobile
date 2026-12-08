@@ -7,7 +7,7 @@ import '../services/audio_service.dart';
 
 class JogoController {
   final LabirintoService _labirintoService = LabirintoService();
-  
+
   // Instância tardia (lazy) para evitar inicialização prematura do player nativo em testes unitários
   AudioService? _audioService;
   AudioService get _audio => _audioService ??= AudioService();
@@ -27,6 +27,7 @@ class JogoController {
 
   bool venceu = false;
   bool gameOver = false;
+  DateTime? momentoGameOver;
   String mensagem = 'Labirinto Vivo e Dinâmico! Cuidado com os Centauros.';
 
   /// true = mapa aéreo (tudo pausado); false = visão interna (primeira pessoa).
@@ -97,6 +98,7 @@ class JogoController {
     visaoAerea = false;
     venceu = false;
     gameOver = false;
+    momentoGameOver = null;
     mensagem = 'Nova partida iniciada. Três centauros estão à sua caça!';
   }
 
@@ -200,8 +202,9 @@ class JogoController {
         (c) => c.linha == jogador.linha && c.coluna == jogador.coluna,
       );
 
-  void _encerrarPorCaptura() {
+  void _encerrarPorCaptura({DateTime? instante}) {
     gameOver = true;
+    momentoGameOver = instante ?? DateTime.now();
     mensagem = 'Os centauros te pegaram! GAME OVER.';
   }
 
