@@ -3,10 +3,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Qual animação o minotauro está executando.
-enum EstadoMinotauro { parado, andando, corrida, rugido, ataque }
+enum EstadoMinotauro { parado, andando, corrida, rugido, ataque, gameOver }
 
 /// O que desenhar agora: o quadro, em que animação está e em que ponto (0 a 1)
-/// do ciclo dessa animação. O renderer usa [fase] para o balanço do corpo.
+/// do ciclo dessa animação. O renderer usa [fase] para o balanço e respiração.
 class QuadroMinotauro {
   final ui.Image? imagem;
   final EstadoMinotauro estado;
@@ -23,6 +23,7 @@ class QuadroMinotauro {
 ///   minotauro_corrida_1..6.png  -> ciclo de corrida, em ordem
 ///   minotauro_ataque_1..6.png   -> sequência do golpe de machado, em ordem
 ///   minotauro_rugido.png        -> boca aberta, usado de perto
+///   minotauro_game_over.png     -> pose final após o golpe de captura
 ///
 /// Tudo exceto o quadro parado é opcional: se algum arquivo faltar, o serviço
 /// usa a animação mais próxima que existir.
@@ -37,17 +38,19 @@ class SpriteService {
 
   /// Duração de um ciclo completo (todos os quadros) de cada animação, em ms.
   /// Aumente para deixar mais lento, diminua para deixar mais rápido.
-  static const int cicloAndandoMs = 1400;
-  static const int cicloCorridaMs = 900;
-  static const int cicloAtaqueMs = 1200;
-  static const int cicloRugidoMs = 1000;
-  static const int cicloParadoMs = 1000;
+  static const int cicloAndandoMs = 1350;
+  static const int cicloCorridaMs = 820;
+  static const int cicloAtaqueMs = 1150;
+  static const int cicloRugidoMs = 1100;
+  static const int cicloParadoMs = 1600;
+  static const int cicloGameOverMs = 2200;
 
   /// Ciclo (lento) que alterna rugido e corrida quando ele está perto.
-  static const int _cicloDecisaoMs = 1800;
+  static const int _cicloDecisaoMs = 1900;
 
   ui.Image? imagemMinotauro; // parado
   ui.Image? imagemRugido;
+  ui.Image? imagemGameOver;
   final List<ui.Image> quadrosAndando = [];
   final List<ui.Image> quadrosCorrida = [];
   final List<ui.Image> quadrosAtaque = [];
@@ -61,6 +64,7 @@ class SpriteService {
     try {
       imagemMinotauro = await _carregarImagem('${_pasta}minotauro_parado.png');
       imagemRugido = await _tentarCarregar('${_pasta}minotauro_rugido.png');
+      imagemGameOver = await _tentarCarregar('${_pasta}minotauro_game_over.png');
 
       await Future.wait([
         _carregarSequencia('andando', quadrosAndando),
@@ -74,18 +78,36 @@ class SpriteService {
     }
   }
 
+  /// Calcula o progresso (0.0 a 1.0) do golpe único após a captura.
+  /// Retorna null quando o golpe único já foi concluído e o minotauro deve
+  /// assumir a pose final de [EstadoMinotauro.gameOver].
+  static double? progressoGolpeUnico({
+    required DateTime? momentoGameOver,
+    required DateTime agora,
+    int duracaoGolpeMs = cicloAtaqueMs,
+  }) {
+    if (momentoGameOver == null || duracaoGolpeMs <= 0) return null;
+    final decorridoMs = agora.difference(momentoGameOver).inMilliseconds;
+    if (decorridoMs < 0) return 0.0;
+    if (decorridoMs >= duracaoGolpeMs) return null;
+    return (decorridoMs / duracaoGolpeMs).clamp(0.0, 0.9999).toDouble();
+  }
+
   /// Decide a animação. Função pura (não usa imagens), então é testável.
   ///
   /// [fase] vai de 0 a 1 em cada ciclo; [distancia] é a profundidade em
   /// células; [andando] é false com o tempo congelado; [capturou] é true no
-  /// game over, quando o minotauro que te pegou golpeia.
+  /// game over; [golpeConcluido] indica se o golpe único após a captura já terminou.
   static EstadoMinotauro estadoPara({
     required double fase,
     required double distancia,
     required bool andando,
     bool capturou = false,
+    bool golpeConcluido = false,
   }) {
-    if (capturou && distancia < distanciaAtaque) return EstadoMinotauro.ataque;
+    if (capturou && distancia < distanciaAtaque) {
+      return golpeConcluido ? EstadoMinotauro.gameOver : EstadoMinotauro.ataque;
+    }
     if (!andando) return EstadoMinotauro.parado;
     if (distancia < distanciaAtaque) return EstadoMinotauro.ataque;
     if (distancia < distanciaRugido && fase < 0.5) return EstadoMinotauro.rugido;
@@ -105,22 +127,31 @@ class SpriteService {
         return cicloRugidoMs;
       case EstadoMinotauro.parado:
         return cicloParadoMs;
+      case EstadoMinotauro.gameOver:
+        return cicloGameOverMs;
     }
   }
 
   /// Escolhe o quadro certo para o momento atual.
   ///
-  /// O ritmo vem do relógio (não do ciclo de 500 ms da tocha), com um tempo
-  /// próprio para cada animação. [defasagem] (0 a 1) tira os minotauros de
-  /// sincronia. [agora] existe para facilitar testes.
+  /// O ritmo vem do relógio, com um tempo próprio para cada animação.
+  /// [defasagem] (0 a 1) tira os minotauros de sincronia. [agora] existe para testes.
   QuadroMinotauro quadroPara({
     required double distancia,
     required bool andando,
     bool capturou = false,
+    DateTime? momentoGameOver,
     double defasagem = 0,
     DateTime? agora,
   }) {
-    final ms = (agora ?? DateTime.now()).millisecondsSinceEpoch;
+    final instante = agora ?? DateTime.now();
+    final ms = instante.millisecondsSinceEpoch;
+
+    final progressoGolpe = capturou && distancia < distanciaAtaque
+        ? progressoGolpeUnico(momentoGameOver: momentoGameOver, agora: instante)
+        : null;
+    final golpeConcluido =
+        capturou && distancia < distanciaAtaque && progressoGolpe == null;
 
     final faseDecisao = ((ms % _cicloDecisaoMs) / _cicloDecisaoMs + defasagem) % 1.0;
     final estado = estadoPara(
@@ -128,13 +159,18 @@ class SpriteService {
       distancia: distancia,
       andando: andando,
       capturou: capturou,
+      golpeConcluido: golpeConcluido,
     );
 
     final ciclo = _cicloDe(estado);
-    final fase = ((ms % ciclo) / ciclo + defasagem) % 1.0;
+    final fase = progressoGolpe ?? (((ms % ciclo) / ciclo + defasagem) % 1.0);
 
     final ui.Image? imagem;
     switch (estado) {
+      case EstadoMinotauro.gameOver:
+        imagem = imagemGameOver ??
+            (quadrosAtaque.isNotEmpty ? quadrosAtaque.last : null) ??
+            imagemMinotauro;
       case EstadoMinotauro.ataque:
         imagem = _doCiclo(quadrosAtaque, fase) ??
             _doCiclo(quadrosCorrida, fase) ??

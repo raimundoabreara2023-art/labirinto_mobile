@@ -4,7 +4,8 @@ import 'package:labirinto_mobile/models/centauro.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('jogador que entra na célula de um centauro perde', () {
+
+  test('jogador que entra na célula de um centauro perde e registra momentoGameOver', () {
     final controller = JogoController();
     controller.centauros = [
       Centauro(
@@ -18,6 +19,11 @@ void main() {
     controller.mover(0, 1);
 
     expect(controller.gameOver, isTrue);
+    expect(controller.momentoGameOver, isNotNull);
+
+    controller.reiniciar();
+    expect(controller.gameOver, isFalse);
+    expect(controller.momentoGameOver, isNull);
   });
 
   test('centauro que chega até o jogador causa game over', () {
@@ -36,5 +42,6 @@ void main() {
 
     controller.atualizarPerseguicaoCentauro();
     expect(controller.gameOver, isTrue);
+    expect(controller.momentoGameOver, isNotNull);
   });
 }

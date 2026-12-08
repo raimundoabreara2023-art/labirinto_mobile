@@ -76,7 +76,6 @@ class _Sprite {
   final bool avatar;
   final bool andando;
 
-
   /// Defasagem (0 a 1) na animação de passada, para que cada minotauro ande
   /// num ritmo diferente dos outros.
   final double defasagem;
@@ -585,7 +584,9 @@ class _VisaoInternaPainter extends CustomPainter {
                   !controller.tempoCongelado &&
                   !controller.gameOver,
               capturou: controller.gameOver,
+              momentoGameOver: controller.momentoGameOver,
               defasagem: p.sprite.defasagem,
+              agora: agora,
             );
             CentauroRenderer().desenhar(
               canvas,
@@ -596,14 +597,13 @@ class _VisaoInternaPainter extends CustomPainter {
               corBrilho: p.sprite.cor,
               imagem: anim.imagem,
               distancia: p.profundidade,
-              // O balanço do corpo só vale ao andar ou correr; no ataque e no
-              // rugido os próprios quadros já têm o movimento.
+              estado: anim.estado,
               andando: p.sprite.andando &&
                   (anim.estado == EstadoMinotauro.andando ||
                       anim.estado == EstadoMinotauro.corrida),
               fase: anim.fase,
             );
-            } else {
+          } else {
             desenho!.paint(
               canvas,
               Offset(centroX - desenho.width / 2, centroY - desenho.height / 2),
